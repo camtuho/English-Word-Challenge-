@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>English Word Challenge</title>
+<style>
+  /* ================================================================
+     模板 C：语音单词卡（背单词 + 拼写测验，全部带真人级发音）
+     ----------------------------------------------------------------
+     改造指南：
+     ① 换词表：找到 <script> 里的 WORDS 区域，照样子加/删单词
+     ② 换主题色：改 :root 里的 --main-color
+     ③ 换 App 名字：<title> 和 header 里的 h1
+     ================================================================ */
+  :root { --main-color: #C2571A; --bg: #FBF7F2; --ink: #2E241B; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--ink); }
+
+  header { background: var(--main-color); color: #fff; text-align: center; padding: 22px 16px; }
+  header h1 { font-size: 24px; }
+  header p { font-size: 13px; opacity: .9; margin-top: 4px; }
+
+  .stage { max-width: 560px; margin: 26px auto; padding: 0 16px; }
+
+  .card { background: #fff; border: 1px solid #EADFD2; border-radius: 18px; min-height: 240px;
+          display: flex; flex-direction: column; align-items: center; justify-content: center;
+          padding: 28px 20px; text-align: center; box-shadow: 0 6px 18px rgba(120,80,30,.08);
+          transition: transform .15s; }
+  .card.flipped { transform: rotateX(180deg); }
+  .word   { font-size: 44px; font-weight: 700; color: var(--main-color); letter-spacing: 1px; }
+  .phon   { font-size: 18px; color: #8A7A68; margin-top: 4px; }
+  .mean   { font-size: 20px; margin-top: 14px; }
+  .example{ font-size: 15px; color: #5A4E40; margin-top: 10px; font-style: italic; }
+
+  .row { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+  button { border: none; border-radius: 12px; padding: 12px 18px; font-size: 15px; cursor: pointer; background: #fff; border: 1px solid #E0D4C6; }
+  button.main { background: var(--main-color); color: #fff; border: none; }
+  .counter { text-align: center; color: #8A7A68; margin-top: 14px; font-size: 14px; }
+
+  /* 拼写测验 */
+  .quiz { background: #fff; border: 1px solid #EADFD2; border-radius: 18px; padding: 24px; margin-top: 26px; text-align: center; }
+  .quiz input { padding: 12px 14px; font-size: 18px; border: 1px solid #D9CCBB; border-radius: 10px; width: 220px; text-align: center; letter-spacing: 2px; }
+  .result { margin-top: 12px; font-size: 17px; min-height: 26px; }
+  .ok { color: #1F8A4C; } .no { color: #B3402A; }
+  .voice-switch { margin-top: 16px; text-align: center; font-size: 14px; color: #6B5D4C; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🔊English Word Challenge</h1>
+  <p>Tap the card to flip · Every word speaks American or British English</p>
+</header>
+
+<div class="stage">
+  <div class="card" id="card">
+    <div class="word" id="w"></div>
+    <div class="phon" id="p"></div>
+    <div class="mean" id="m"></div>
+    <div class="example" id="e"></div>
+  </div>
+
+  <div class="row">
+    <button id="prev">← Prev</button>
+    <button class="main" id="say">🔊 Say it</button>
+    <button id="next">Next →</button>
+    <button id="shuffle">🔀 Shuffle</button>
+  </div>
+  <div class="counter" id="counter"></div>
+<div class="row">
+  <button class="main" id="learned">✓ Mark as Learned</button>
+</div>
+<div class="counter" id="progress">Learned: 0 / 12</div>
+  <div class="quiz">
+    <b>Spell it!</b> 拼写测验：听发音，拼单词
+    <div class="row"><button class="main" id="quizSay">🔊 Play the word</button></div>
+    <div class="row">
+      <input type="text" id="spell" placeholder="type the word" autocomplete="off">
+      <button id="check">Check</button>
+    </div>
+    <div class="result" id="result"></div>
+  </div>
+
+  <div class="voice-switch">
+    口音 Accent:
+    <label><input type="radio" name="acc" value="en-US" checked> 🇺🇸 US</label>
+    &nbsp;
+    <label><input type="radio" name="acc" value="en-GB"> 🇬🇧 UK</label>
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   ① WORDS —— 词表。照样子改：word(单词) / phon(音标) /
+   mean(中文意思) / ex(例句)。当前装的是四级高频词示例。
+   ================================================================ */
+const WORDS = [
+  { word: "ambition", phon: "/æmˈbɪʃn/", mean: "n. 雄心，抱负", ex: "Her ambition is to become an interpreter." },
+  { word: "campus",   phon: "/ˈkæmpəs/",  mean: "n. 校园",       ex: "The campus is quiet on Sunday mornings." },
+  { word: "curious",  phon: "/ˈkjʊəriəs/", mean: "adj. 好奇的",  ex: "The curious child asked a hundred questions." },
+  { word: "deliver",  phon: "/dɪˈlɪvə/",  mean: "v. 递送；发表", ex: "The robot will deliver your package tonight." },
+  { word: "efficient",phon: "/ɪˈfɪʃnt/",  mean: "adj. 高效的",   ex: "Speech AI makes translation more efficient." },
+  { word: "fluent",   phon: "/ˈfluːənt/", mean: "adj. 流利的",   ex: "Practice daily and you will speak fluent English." },
+  { word: "genuine",  phon: "/ˈdʒenjuɪn/", mean: "adj. 真诚的",  ex: "She gave a genuine smile." },
+  { word: "harvest",  phon: "/ˈhɑːvɪst/", mean: "n./v. 收获",    ex: "Farmers harvest rice in autumn." },
+{ word: "ocean", phon: "/ˈəʊʃn/", mean: "n. 海洋", ex: "We swam in the blue ocean." },
+{ word: "mountain", phon: "/ˈmaʊntən/", mean: "n. 山脉", ex: "We climbed the high mountain." },
+{ word: "island", phon: "/ˈaɪlənd/", mean: "n. 岛屿", ex: "There is a small island far away." },
+{ word: "valley", phon: "/ˈvæli/", mean: "n. 山谷", ex: "A river runs through the valley." }
+];
+/* ================================================================
+   ② 引擎 —— 点击、翻面、朗读、拼写检查。
+   朗读仍然只用一行核心：speechSynthesis.speak(...)
+   ================================================================ */
+const synth = window.speechSynthesis;
+let i = 0, quizWord = null;
+const learnedWords = new Set();
+const $ = id => document.getElementById(id);
+
+function accent() {
+  return document.querySelector('input[name=acc]:checked').value;   // "en-US" 或 "en-GB"
+}
+
+function say(text, rate = 0.9) {
+  synth.cancel();
+
+  const u = new SpeechSynthesisUtterance(text);
+  const voices = synth.getVoices();
+  const lang = accent();
+
+  const selectedVoice = lang === "en-US"
+  ? voices.find(v => v.name === "Microsoft Aria Online (Natural) - English (United States)")
+  : voices.find(v => v.name === "Microsoft Sonia Online (Natural) - English (United Kingdom)");
+  const fallback = voices.find(v => v.lang.startsWith(lang));
+
+  u.voice = selectedVoice || fallback || null;
+  u.lang = lang;
+  u.rate = rate;
+
+  synth.speak(u);
+}
+function render() {
+  const w = WORDS[i];
+  $('w').textContent = w.word;
+  $('p').textContent = w.phon;
+  $('m').textContent = w.mean;
+  $('e').textContent = '“' + w.ex + '”';
+  $('counter').textContent = `${i + 1} / ${WORDS.length}`;
+
+  $('learned').textContent = learnedWords.has(w.word)
+    ? '✓ Learned'
+    : '✓ Mark as Learned';
+
+  $('progress').textContent =
+    `Learned: ${learnedWords.size} / ${WORDS.length}`;
+}
+
+$('next').onclick  = () => { i = (i + 1) % WORDS.length; render(); };
+$('learned').onclick = () => {
+  const word = WORDS[i].word;
+
+  if (learnedWords.has(word)) {
+    learnedWords.delete(word);
+  } else {
+    learnedWords.add(word);
+  }
+
+  render();
+};
+$('prev').onclick  = () => { i = (i - 1 + WORDS.length) % WORDS.length; render(); };
+$('shuffle').onclick = () => { WORDS.sort(() => Math.random() - .5); i = 0; render(); };
+$('say').onclick   = () => { const w = WORDS[i]; say(w.word + '. ' + w.ex); };
+$('card').onclick  = () => { const m = $('m'); m.style.visibility = m.style.visibility === 'hidden' ? 'visible' : 'hidden'; };
+
+// 拼写测验
+function newQuiz() { quizWord = WORDS[Math.floor(Math.random() * WORDS.length)]; $('result').textContent = ''; $('spell').value = ''; }
+$('quizSay').onclick = () => { if (!quizWord) newQuiz(); say(quizWord.word); };
+$('check').onclick = () => {
+  if (!quizWord) newQuiz();
+  const ok = $('spell').value.trim().toLowerCase() === quizWord.word.toLowerCase();
+  const r = $('result');
+  r.textContent = ok ? `✅ Correct! ${quizWord.word} ${quizWord.phon} — ${quizWord.mean}` : `❌ It was “${quizWord.word}”. Listen again and retry!`;
+  r.className = 'result ' + (ok ? 'ok' : 'no');
+  if (ok) { say('Correct! ' + quizWord.word); setTimeout(newQuiz, 1200); }
+};
+
+render();
+</script>
+</body>
+</html>
